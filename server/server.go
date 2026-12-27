@@ -22,7 +22,7 @@ type Server struct {
 	cfg      config.Config
 	store    *db.DB
 	orch     *orchestrator.Service
-	provider *provider.Client
+	provider *provider.Manager
 	jwtKey   []byte
 	handler  http.Handler
 }
@@ -32,12 +32,30 @@ func New(cfg config.Config, store *db.DB) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	mgr := provider.NewManager(provider.Config{
+		Format:  provider.FormatOpenAI,
+		BaseURL: cfg.LLMBaseURL,
+		Model:   cfg.LLMModel,
+		APIKey:  os.Getenv("CAIRN_LLM_API_KEY"),
+	}, cfg.MaxCalls, cfg.MaxTokens, store)
 	s := &Server{
 		cfg:      cfg,
 		store:    store,
 		orch:     orchestrator.New(store, cfg.WorkspaceRoot, cfg.MaxSteps),
-		provider: provider.New(cfg.LLMBaseURL, cfg.LLMModel, os.Getenv("CAIRN_LLM_API_KEY"), cfg.MaxCalls, cfg.MaxTokens, store),
+		provider: mgr,
 		jwtKey:   key,
+	}
+	startupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if profile, err := store.ActiveLLMProfile(startupCtx); err == nil {
+		mgr.UseProfile(profile.Name, llmProviderConfig(profile))
+	} else if !errors.Is(err, db.ErrNotFound) {
+		logbuf.Warnf("llm", "load active model connection failed: %v", err)
+	}
+	if n, err := store.RecoverInterruptedCodingRuns(startupCtx); err != nil {
+		logbuf.Warnf("coding", "recover interrupted coding runs failed: %v", err)
+	} else if n > 0 {
+		logbuf.Warnf("coding", "marked %d interrupted coding run(s) as failed after restart", n)
 	}
 	s.handler = s.routes()
 	return s, nil
@@ -64,6 +82,14 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("GET /api/projects/{id}/artifacts", s.handleArtifacts)
 	api.HandleFunc("GET /api/projects/{id}/runs", s.handleRuns)
 	api.HandleFunc("GET /api/projects/{id}/files", s.handleFiles)
+	api.HandleFunc("GET /api/projects/{id}/site", s.handleGetSite)
+	api.HandleFunc("PUT /api/projects/{id}/site", s.handleSaveSite)
+	api.HandleFunc("POST /api/projects/{id}/site/generate", s.handleGenerateSite)
+	api.HandleFunc("GET /api/projects/{id}/site/files", s.handleSiteFiles)
+	api.HandleFunc("GET /api/projects/{id}/site/file", s.handleGetSiteFile)
+	api.HandleFunc("PUT /api/projects/{id}/site/file", s.handlePutSiteFile)
+	api.HandleFunc("POST /api/projects/{id}/site/publish-request", s.handleSitePublishRequest)
+	api.HandleFunc("GET /api/projects/{id}/site/preview/{path...}", s.handleSitePreview)
 
 	api.HandleFunc("GET /api/approvals", s.handleListApprovals)
 	api.HandleFunc("POST /api/approvals/{id}/decide", s.handleDecideApproval)
@@ -119,6 +145,19 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("GET /api/provider/status", s.handleProviderStatus)
 	api.HandleFunc("GET /api/provider/usage", s.handleProviderUsage)
 	api.HandleFunc("POST /api/provider/test", s.handleProviderTest)
+
+	api.HandleFunc("GET /api/llm/profiles", s.handleListLLMProfiles)
+	api.HandleFunc("POST /api/llm/profiles", s.handleCreateLLMProfile)
+	api.HandleFunc("PUT /api/llm/profiles/{id}", s.handleUpdateLLMProfile)
+	api.HandleFunc("DELETE /api/llm/profiles/{id}", s.handleDeleteLLMProfile)
+	api.HandleFunc("POST /api/llm/profiles/{id}/activate", s.handleActivateLLMProfile)
+	api.HandleFunc("POST /api/llm/test", s.handleLLMTest)
+	api.HandleFunc("POST /api/llm/models", s.handleLLMModels)
+
+	api.HandleFunc("GET /api/coding/runs", s.handleListCodingRuns)
+	api.HandleFunc("POST /api/projects/{id}/coding-runs", s.handleStartCodingRun)
+	api.HandleFunc("GET /api/coding/runs/{id}", s.handleGetCodingRun)
+	api.HandleFunc("POST /api/coding/runs/{id}/cancel", s.handleCancelCodingRun)
 
 	root := http.NewServeMux()
 	root.Handle("/api/", s.requireAuth(api))
@@ -508,7 +547,14 @@ func (s *Server) handleProviderTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
 	defer cancel()
-	res, err := s.provider.Complete(ctx, prompt, 64)
+	client, ok := s.provider.CloneForRun(1, max(s.cfg.MaxTokens, 4096))
+	var res provider.Result
+	var err error
+	if !ok {
+		err = provider.ErrNotConfigured
+	} else {
+		res, err = client.Complete(ctx, prompt, 64)
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, provider.ErrNotConfigured):

@@ -79,6 +79,15 @@ func (s *Service) projectDir(p db.Project) (string, error) {
 	return security.SafeJoin(s.workspaceRoot, p.Slug)
 }
 
+// ProjectDir returns the confined workspace directory for a project.
+func (s *Service) ProjectDir(ctx context.Context, projectID int64) (string, error) {
+	p, err := s.db.GetProject(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	return s.projectDir(p)
+}
+
 func (s *Service) auditEvent(ctx context.Context, actor, action string, projectID int64, target string, detail any) {
 	var pid *int64
 	if projectID > 0 {
@@ -265,6 +274,39 @@ func (s *Service) RunPipeline(ctx context.Context, actor string, projectID int64
 	return run, &approval, nil
 }
 
+// RequestPublishApproval creates a persisted run and a pending publish
+// approval without generating template files. Used after autonomous coding has
+// already changed the real workspace, so the same human publish gate applies.
+func (s *Service) RequestPublishApproval(ctx context.Context, actor string, projectID int64, extra map[string]any) (db.Run, db.Approval, error) {
+	if _, err := s.db.GetProject(ctx, projectID); err != nil {
+		return db.Run{}, db.Approval{}, err
+	}
+	run, err := s.db.CreateRun(ctx, projectID, 1)
+	if err != nil {
+		return db.Run{}, db.Approval{}, err
+	}
+	run.Status = "awaiting_approval"
+	payloadMap := map[string]any{"run_id": run.ID, "project_id": projectID}
+	for k, v := range extra {
+		payloadMap[k] = v
+	}
+	payload, _ := json.Marshal(payloadMap)
+	approval, err := s.db.CreateApproval(ctx, projectID, run.ID, "publish_project", string(payload))
+	if err != nil {
+		_, _ = s.failRun(ctx, actor, run, err)
+		return db.Run{}, db.Approval{}, err
+	}
+	run.ApprovalID = &approval.ID
+	if err := s.db.UpdateRun(ctx, run); err != nil {
+		_, _ = s.failRun(ctx, actor, run, err)
+		return db.Run{}, db.Approval{}, err
+	}
+	s.auditEvent(ctx, actor, "approval.request", projectID, fmt.Sprintf("approval#%d", approval.ID), map[string]any{
+		"approval_id": approval.ID, "run_id": run.ID, "action": approval.Action,
+	})
+	return run, approval, nil
+}
+
 // RequestDelete creates a pending approval gate for deleting a project.
 func (s *Service) RequestDelete(ctx context.Context, actor string, projectID int64) (db.Approval, error) {
 	if _, err := s.db.GetProject(ctx, projectID); err != nil {
@@ -321,6 +363,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor string, approvalID i
 				run.FinishedAt = &now
 				_ = s.db.UpdateRun(ctx, run)
 			}
+			_ = s.db.UpdateCodingRunForApproval(ctx, a.ID, "rejected", "publish rejected by reviewer")
 		}
 		return a, nil
 	}
@@ -336,8 +379,10 @@ func (s *Service) DecideApproval(ctx context.Context, actor string, approvalID i
 		}
 		if _, err := s.publishProject(ctx, actor, project, run); err != nil {
 			_, _ = s.failRun(ctx, actor, run, err)
+			_ = s.db.UpdateCodingRunForApproval(ctx, a.ID, "failed", "publish failed: "+err.Error())
 			return a, err
 		}
+		_ = s.db.UpdateCodingRunForApproval(ctx, a.ID, "published", "")
 		return a, nil
 	case "delete_project":
 		project, err := s.db.GetProject(ctx, a.ProjectID)

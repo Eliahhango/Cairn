@@ -240,7 +240,14 @@ func (s *Server) handleRunAgent(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	res, callErr := s.provider.Complete(ctx, prompt, agent.MaxTokens)
+	client, configured := s.provider.CloneForRun(1, max(s.cfg.MaxTokens, agent.MaxTokens*4))
+	var res provider.Result
+	var callErr error
+	if !configured {
+		callErr = provider.ErrNotConfigured
+	} else {
+		res, callErr = client.Complete(ctx, prompt, agent.MaxTokens)
+	}
 	run := db.AgentRun{
 		AgentKey:  agent.Key,
 		ProjectID: projectIDPtr,

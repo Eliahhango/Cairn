@@ -191,3 +191,76 @@ CREATE TABLE IF NOT EXISTS custom_tools (
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, pinned DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_agent_runs_agent ON agent_runs(agent_key, id DESC);
 CREATE INDEX IF NOT EXISTS idx_agent_runs_project ON agent_runs(project_id, id DESC);
+
+-- User-managed model connections (mirrors Klen's LLM profiles). API keys are
+-- stored server-side and never returned by the API; only a short hint is shown.
+CREATE TABLE IF NOT EXISTS llm_profiles (
+    id bigserial PRIMARY KEY,
+    name text NOT NULL,
+    format text NOT NULL DEFAULT 'openai',
+    base_url text NOT NULL DEFAULT '',
+    model text NOT NULL,
+    api_key text NOT NULL DEFAULT '',
+    api_key_hint text NOT NULL DEFAULT '',
+    max_tokens int NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_profile_active ON llm_profiles(is_active) WHERE is_active;
+
+-- Autonomous coding runs: a persisted brief drives a bounded model loop that
+-- writes real files inside the project workspace, then stops at the human
+-- publish approval gate.
+CREATE TABLE IF NOT EXISTS coding_runs (
+    id bigserial PRIMARY KEY,
+    project_id bigint NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    goal text NOT NULL,
+    instructions text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'queued',
+    max_steps int NOT NULL DEFAULT 6,
+    steps_used int NOT NULL DEFAULT 0,
+    model text NOT NULL DEFAULT '',
+    profile_name text NOT NULL DEFAULT '',
+    total_tokens int NOT NULL DEFAULT 0,
+    files_changed int NOT NULL DEFAULT 0,
+    summary text NOT NULL DEFAULT '',
+    error text NOT NULL DEFAULT '',
+    run_id bigint,
+    approval_id bigint,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz,
+    finished_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_coding_run_active ON coding_runs(project_id) WHERE status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS idx_coding_runs_project ON coding_runs(project_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_coding_runs_approval ON coding_runs(approval_id) WHERE approval_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS coding_steps (
+    id bigserial PRIMARY KEY,
+    coding_run_id bigint NOT NULL REFERENCES coding_runs(id) ON DELETE CASCADE,
+    step_no int NOT NULL,
+    kind text NOT NULL DEFAULT 'implement',
+    model text NOT NULL DEFAULT '',
+    reply text NOT NULL DEFAULT '',
+    actions jsonb NOT NULL DEFAULT '[]'::jsonb,
+    files_changed jsonb NOT NULL DEFAULT '[]'::jsonb,
+    diff text NOT NULL DEFAULT '',
+    tokens int NOT NULL DEFAULT 0,
+    status text NOT NULL DEFAULT 'completed',
+    error text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE coding_steps ADD COLUMN IF NOT EXISTS diff text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_coding_steps_run ON coding_steps(coding_run_id, step_no);
+
+-- Website builder draft: one structured brief per project plus the real files
+-- last generated from it, so regeneration can remove stale pages safely.
+CREATE TABLE IF NOT EXISTS project_sites (
+    project_id bigint PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    brief jsonb NOT NULL DEFAULT '{}'::jsonb,
+    generated_files jsonb NOT NULL DEFAULT '[]'::jsonb,
+    generated_at timestamptz,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);

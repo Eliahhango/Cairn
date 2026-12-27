@@ -202,6 +202,42 @@ export interface LogLine {
   text: string;
 }
 
+export interface SiteService {
+  title: string;
+  description: string;
+}
+
+export interface SiteBrief {
+  name: string;
+  tagline: string;
+  summary: string;
+  about: string;
+  cta: string;
+  email: string;
+  location: string;
+  accent: string;
+  style: string;
+  mode: string;
+  font: string;
+  footer: string;
+  pages: string[];
+  services: SiteService[];
+}
+
+export interface SiteFile {
+  path: string;
+  size: number;
+  editable: boolean;
+}
+
+export interface SiteState {
+  brief: SiteBrief;
+  saved: boolean;
+  files: SiteFile[];
+  generated_at?: string;
+  has_index: boolean;
+}
+
 export interface Settings {
   pipeline_max_steps: number;
   default_project_template: string;
@@ -224,22 +260,118 @@ export interface ProviderUsageRecord {
   error: string;
 }
 
+export interface ProviderStatus {
+  configured: boolean;
+  provider: string;
+  format: string;
+  model: string;
+  base_url: string;
+  max_calls: number;
+  max_tokens: number;
+  calls_used: number;
+  tokens_used: number;
+  has_api_key: boolean;
+  key_optional: boolean;
+  source: string;
+  profile_name: string;
+}
+
 export interface ProviderInfo {
-  provider: {
-    configured: boolean;
-    provider: string;
-    model: string;
-    base_url: string;
-    max_calls: number;
-    max_tokens: number;
-    calls_used: number;
-    tokens_used: number;
-  };
+  provider: ProviderStatus;
   usage: {
     calls: number;
     total_tokens: number;
     failed_calls: number;
   };
+}
+
+export type LLMFormat = "openai" | "anthropic" | "openai-responses" | "ollama";
+
+export interface LLMProfile {
+  id: number;
+  name: string;
+  format: LLMFormat | string;
+  base_url: string;
+  model: string;
+  api_key_hint: string;
+  max_tokens: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LLMProfileInput {
+  name: string;
+  format: LLMFormat | string;
+  base_url: string;
+  model: string;
+  api_key?: string;
+  clear_api_key?: boolean;
+  max_tokens: number;
+  activate?: boolean;
+}
+
+export interface LLMConnectionInput {
+  profile_id?: number;
+  format?: string;
+  base_url?: string;
+  model?: string;
+  api_key?: string;
+  prompt?: string;
+}
+
+export interface CodingAction {
+  op: string;
+  path: string;
+}
+
+export interface CodingChange {
+  path: string;
+  op: string;
+  bytes_before: number;
+  bytes_after: number;
+  sha256_before: string;
+  sha256_after: string;
+}
+
+export interface CodingRun {
+  id: number;
+  project_id: number;
+  project_name?: string;
+  project_slug?: string;
+  goal: string;
+  instructions: string;
+  status: string;
+  max_steps: number;
+  steps_used: number;
+  model: string;
+  profile_name: string;
+  total_tokens: number;
+  files_changed: number;
+  summary: string;
+  error: string;
+  run_id?: number;
+  approval_id?: number;
+  created_at: string;
+  updated_at: string;
+  started_at?: string;
+  finished_at?: string;
+}
+
+export interface CodingStep {
+  id: number;
+  coding_run_id: number;
+  step_no: number;
+  kind: string;
+  model: string;
+  reply: string;
+  actions: CodingAction[];
+  files_changed: CodingChange[];
+  diff: string;
+  tokens: number;
+  status: string;
+  error: string;
+  created_at: string;
 }
 
 export interface ProviderResult {
@@ -507,6 +639,75 @@ export const api = {
   providerUsage: (limit = 100) => request<{ usage: ProviderUsageRecord[] }>(`/provider/usage?limit=${limit}`),
   testProvider: (prompt: string) =>
     request<{ result: ProviderResult }>("/provider/test", { method: "POST", body: jsonBody({ prompt }) }),
+
+  listLLMProfiles: () =>
+    request<{ profiles: LLMProfile[]; active_id: number; provider: ProviderStatus }>("/llm/profiles"),
+  createLLMProfile: (input: LLMProfileInput) =>
+    request<{ profile: LLMProfile; provider: ProviderStatus }>("/llm/profiles", {
+      method: "POST",
+      body: jsonBody(input),
+    }),
+  updateLLMProfile: (id: number, input: LLMProfileInput) =>
+    request<{ profile: LLMProfile; provider: ProviderStatus }>(`/llm/profiles/${id}`, {
+      method: "PUT",
+      body: jsonBody(input),
+    }),
+  deleteLLMProfile: (id: number) =>
+    request<{ ok: boolean }>(`/llm/profiles/${id}`, { method: "DELETE" }),
+  activateLLMProfile: (id: number) =>
+    request<{ profile: LLMProfile; provider: ProviderStatus }>(`/llm/profiles/${id}/activate`, {
+      method: "POST",
+      body: jsonBody({}),
+    }),
+  testLLMConnection: (input: LLMConnectionInput) =>
+    request<{ result: ProviderResult }>("/llm/test", { method: "POST", body: jsonBody(input) }),
+  listLLMModels: (input: LLMConnectionInput) =>
+    request<{ models: string[] }>("/llm/models", { method: "POST", body: jsonBody(input) }),
+
+  listCodingRuns: (params?: { project_id?: number; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.project_id) qs.set("project_id", String(params.project_id));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const q = qs.toString();
+    return request<{ runs: CodingRun[] }>(`/coding/runs${q ? `?${q}` : ""}`);
+  },
+  startCodingRun: (projectId: number, input: { goal: string; instructions: string; max_steps: number }) =>
+    request<{ run: CodingRun }>(`/projects/${projectId}/coding-runs`, {
+      method: "POST",
+      body: jsonBody(input),
+    }),
+  getCodingRun: (id: number) => request<{ run: CodingRun; steps: CodingStep[] }>(`/coding/runs/${id}`),
+  cancelCodingRun: (id: number) =>
+    request<{ run: CodingRun }>(`/coding/runs/${id}/cancel`, { method: "POST", body: jsonBody({}) }),
+
+  getSite: (projectId: number) => request<SiteState>(`/projects/${projectId}/site`),
+  saveSite: (projectId: number, brief: SiteBrief) =>
+    request<{ brief: SiteBrief }>(`/projects/${projectId}/site`, {
+      method: "PUT",
+      body: jsonBody({ brief }),
+    }),
+  generateSite: (projectId: number, brief?: SiteBrief) =>
+    request<SiteState>(`/projects/${projectId}/site/generate`, {
+      method: "POST",
+      body: jsonBody(brief ? { brief } : {}),
+    }),
+  listSiteFiles: (projectId: number) => request<{ files: SiteFile[] }>(`/projects/${projectId}/site/files`),
+  readSiteFile: (projectId: number, path: string) =>
+    request<{ path: string; content: string; size: number }>(
+      `/projects/${projectId}/site/file?path=${encodeURIComponent(path)}`,
+    ),
+  writeSiteFile: (projectId: number, path: string, content: string) =>
+    request<{ path: string; size: number }>(`/projects/${projectId}/site/file`, {
+      method: "PUT",
+      body: jsonBody({ path, content }),
+    }),
+  requestSitePublish: (projectId: number) =>
+    request<{ run: Run; approval: Approval }>(`/projects/${projectId}/site/publish-request`, {
+      method: "POST",
+      body: jsonBody({}),
+    }),
+  sitePreviewUrl: (projectId: number, path = "index.html", revision = 0) =>
+    `/api/projects/${projectId}/site/preview/${encodeURIComponent(path)}${revision ? `?v=${revision}` : ""}`,
 };
 
 export function notifyRefresh() {

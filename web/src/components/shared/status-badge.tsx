@@ -9,6 +9,8 @@ const TONES: Record<string, string> = {
   generated: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
   audited: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
   running: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  queued: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  cancelled: "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300",
   awaiting_approval: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   pending: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   failed: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",

@@ -8,7 +8,9 @@ import {
   ArrowLeft,
   Bug,
   CheckCircle2,
+  Code2,
   FileCode2,
+  Globe,
   Hammer,
   ListChecks,
   PlayCircle,
@@ -97,6 +99,16 @@ function ProjectDetailInner() {
             description={data.project.description || `Workspace /${data.project.slug} · template ${data.project.template}`}
             actions={
               <>
+                <Button asChild size="sm">
+                  <Link href={`/website/?project=${data.project.id}`}>
+                    <Globe /> Website maker
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/coding?project=${data.project.id}&new=1`}>
+                    <Code2 /> New coding run
+                  </Link>
+                </Button>
                 <StatusBadge value={data.project.status} className="h-7 px-2.5" />
                 <Button variant="outline" size="sm" onClick={() => reload()} disabled={loading}>
                   <RefreshCw className={loading ? "animate-spin" : ""} /> Refresh
@@ -207,14 +219,27 @@ function ProjectDetailInner() {
                   <CardTitle>Workflow</CardTitle>
                   <CardDescription>
                     Generate writes real template files. Audit scans them and replaces prior findings. The pipeline
-                    generates, audits, then stops at a human publish approval.
+                    generates, audits, then stops at a human publish approval. Coding runs let a connected model edit
+                    real workspace files through validated actions, then run the same audit and publish gate.
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="text-muted-foreground text-sm">
+                <CardContent className="space-y-3 text-muted-foreground text-sm">
                   <p>
                     Project id #{data.project.id}. Deletion and publishing both require explicit approval from the
-                    Approvals page.
+                    Approvals page. Coding runs never publish on their own.
                   </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/website/?project=${data.project.id}`}>
+                        <Globe /> Open website maker
+                      </Link>
+                    </Button>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/coding?project=${data.project.id}&new=1`}>
+                        <Code2 /> Start an autonomous coding run
+                      </Link>
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             </TabsContent>

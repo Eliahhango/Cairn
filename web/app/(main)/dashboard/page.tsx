@@ -11,6 +11,7 @@ import {
   Bug,
   CheckCircle2,
   ClipboardList,
+  Code2,
   FolderKanban,
   ListTodo,
   ShieldAlert,
@@ -29,7 +30,7 @@ import { fmtTime } from "@/lib/utils";
 
 export default function DashboardPage() {
   const { data, loading, error, reload } = useAsyncData(async () => {
-    const [projectsRes, approvalsRes, auditRes, providerRes, tasksRes, runsRes, usageRes, agentsRes] =
+    const [projectsRes, approvalsRes, auditRes, providerRes, tasksRes, runsRes, usageRes, agentsRes, codingRes] =
       await Promise.all([
         api.listProjects(),
         api.listApprovals("pending"),
@@ -39,6 +40,7 @@ export default function DashboardPage() {
         api.listAllAgentRuns(20),
         api.providerUsage(200),
         api.listAgents(),
+        api.listCodingRuns({ limit: 100 }),
       ]);
     const details = await Promise.all(
       projectsRes.projects.map((p) =>
@@ -55,6 +57,7 @@ export default function DashboardPage() {
       agentRuns: runsRes.runs,
       usage: usageRes.usage,
       agents: agentsRes.agents,
+      codingRuns: codingRes.runs,
       details,
     };
   }, []);
@@ -73,6 +76,8 @@ export default function DashboardPage() {
   const verifiedArtifacts = artifacts.filter((a) => a.verified).length;
   const pendingTasks = data?.tasks.filter((t) => t.status === "pending").length ?? 0;
   const activeRuns = runs.filter((r) => r.status === "running" || r.status === "awaiting_approval").length;
+  const activeCodingRuns =
+    data?.codingRuns.filter((r) => r.status === "queued" || r.status === "running").length ?? 0;
 
   const projectName = React.useMemo(() => {
     const m = new Map<number, string>();
@@ -148,7 +153,8 @@ export default function DashboardPage() {
         <div>
           <h1 className="font-heading text-xl font-semibold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground text-xs">
-            Live state from the Cairn backend: tasks, projects, findings, approvals, agents, and provider usage.
+            Live state from the Cairn backend: autonomous coding, tasks, projects, findings, approvals, agents, and
+            provider usage.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -156,8 +162,8 @@ export default function DashboardPage() {
             <Activity /> Refresh
           </Button>
           <Button asChild size="sm">
-            <Link href="/tasks">
-              Open tasks <ArrowRight />
+            <Link href="/coding">
+              <Code2 /> Open coding <ArrowRight />
             </Link>
           </Button>
         </div>
@@ -264,10 +270,12 @@ export default function DashboardPage() {
                 {data?.provider.configured ? "configured" : "not configured"}
               </Badge>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Provider calls (this process)</span>
-              <span className="tabular-nums">
-                {data?.provider.calls_used ?? 0}/{data?.provider.max_calls ?? 0}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Model connection</span>
+              <span className="truncate font-mono text-xs">
+                {data?.provider.configured
+                  ? data.provider.model || "configured"
+                  : "none"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -290,7 +298,18 @@ export default function DashboardPage() {
               <span className="text-muted-foreground">Active pipeline runs</span>
               <span className="tabular-nums">{activeRuns}</span>
             </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Coding runs</span>
+              <span className="tabular-nums">
+                {data?.codingRuns.length ?? 0} ({activeCodingRuns} active)
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2 pt-1">
+              <Button asChild size="xs" variant="outline">
+                <Link href="/coding">
+                  <Code2 className="size-3.5" /> Coding
+                </Link>
+              </Button>
               <Button asChild size="xs" variant="outline">
                 <Link href="/llm">LLM</Link>
               </Button>
