@@ -128,7 +128,7 @@ func (s *Server) handleStartCodingRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "create coding run failed")
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "coding.start", &projectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "coding.start", &projectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
 		"coding_run_id": run.ID, "goal": goal, "max_steps": req.MaxSteps, "model": status.Model, "source": status.Source, "profile_name": status.ProfileName,
 	})
 	logbuf.Infof("coding", "started coding run #%d for project #%d (%s, %d steps)", run.ID, projectID, status.Model, req.MaxSteps)
@@ -151,7 +151,7 @@ func (s *Server) handleCancelCodingRun(w http.ResponseWriter, r *http.Request) {
 		mapError(w, err)
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "coding.cancel", &run.ProjectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{"coding_run_id": run.ID})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "coding.cancel", &run.ProjectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{"coding_run_id": run.ID})
 	logbuf.Warnf("coding", "coding run #%d cancelled by operator", run.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"run": run})
 }
@@ -167,7 +167,7 @@ func (s *Server) failCodingRun(run *db.CodingRun, message string) {
 		logbuf.Warnf("coding", "failed to persist failure for coding run #%d: %v", run.ID, err)
 	}
 	projectID := run.ProjectID
-	_, _ = s.store.AppendAudit(ctx, "admin", "coding.failed", &projectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
+	_, _ = s.store.AppendAudit(ctx, authSubject, "coding.failed", &projectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
 		"coding_run_id": run.ID, "error": message, "steps_used": run.StepsUsed, "tokens": run.TotalTokens, "files_changed": run.FilesChanged,
 	})
 	logbuf.Warnf("coding", "coding run #%d failed: %s", run.ID, message)
@@ -401,7 +401,7 @@ func (s *Server) executeCodingRun(runID int64) {
 		}
 	}
 	auditCtx, auditCancel := context.WithTimeout(context.Background(), 30*time.Second)
-	auditRes, auditErr := s.orch.Audit(auditCtx, "admin", run.ProjectID)
+	auditRes, auditErr := s.orch.Audit(auditCtx, authSubject, run.ProjectID)
 	auditCancel()
 	if auditErr != nil {
 		run.StepsUsed = stepsUsed
@@ -429,7 +429,7 @@ func (s *Server) executeCodingRun(runID int64) {
 			run = updated
 		}
 		projectID := run.ProjectID
-		_, _ = s.store.AppendAudit(dbctx, "admin", "coding.complete", &projectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
+		_, _ = s.store.AppendAudit(dbctx, authSubject, "coding.complete", &projectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
 			"coding_run_id": run.ID, "files_changed": 0, "findings": len(auditRes.Findings), "steps": stepsUsed, "tokens": totalTokens,
 		})
 		dbcancel()
@@ -438,7 +438,7 @@ func (s *Server) executeCodingRun(runID int64) {
 	}
 
 	approvalCtx, approvalCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	runRecord, approval, approvalErr := s.orch.RequestPublishApproval(approvalCtx, "admin", run.ProjectID, map[string]any{
+	runRecord, approval, approvalErr := s.orch.RequestPublishApproval(approvalCtx, authSubject, run.ProjectID, map[string]any{
 		"coding_run_id": run.ID, "goal": run.Goal, "files_changed": len(touched),
 	})
 	approvalCancel()
@@ -453,7 +453,7 @@ func (s *Server) executeCodingRun(runID int64) {
 	finishCtx, finishCancel := codingDBContext()
 	updated, updateErr := s.store.UpdateCodingRun(finishCtx, run)
 	databaseProjectID := run.ProjectID
-	_, _ = s.store.AppendAudit(finishCtx, "admin", "coding.complete", &databaseProjectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
+	_, _ = s.store.AppendAudit(finishCtx, authSubject, "coding.complete", &databaseProjectID, fmt.Sprintf("coding_run#%d", run.ID), map[string]any{
 		"coding_run_id": run.ID, "files_changed": len(touched), "findings": len(auditRes.Findings),
 		"run_id": runRecord.ID, "approval_id": approval.ID, "steps": stepsUsed, "tokens": totalTokens,
 	})

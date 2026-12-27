@@ -411,9 +411,9 @@ export const auth = {
   getCurrentUser() {
     return {
       id: "1",
-      name: "admin",
-      username: "admin",
-      email: "self-hosted",
+      name: "Cairn",
+      username: "Cairn",
+      email: "",
       avatar: "",
       role: "operator",
     };

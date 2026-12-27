@@ -106,7 +106,7 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid := task.ProjectID
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "task.create", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.create", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{
 		"task_id": task.ID, "action": task.Action, "priority": task.Priority,
 	})
 	logbuf.Infof("tasks", "created task #%d (%s) for project #%d", task.ID, task.Action, task.ProjectID)
@@ -189,7 +189,7 @@ func (s *Server) handleUpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid := updated.ProjectID
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "task.update", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.update", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID})
 	writeJSON(w, http.StatusOK, map[string]any{"task": updated})
 }
 
@@ -227,27 +227,27 @@ func (s *Server) handleRunTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid := task.ProjectID
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "task.run", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "action": task.Action})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.run", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "action": task.Action})
 	logbuf.Infof("tasks", "running task #%d action=%s project=%s", task.ID, task.Action, project.Slug)
 
 	var runErr error
 	switch task.Action {
 	case "generate":
-		files, err := s.orch.Generate(r.Context(), "admin", task.ProjectID)
+		files, err := s.orch.Generate(r.Context(), authSubject, task.ProjectID)
 		if err != nil {
 			runErr = err
 		} else {
 			task.Result = fmt.Sprintf("Generated %d files with the %s template.", len(files), project.Template)
 		}
 	case "audit":
-		res, err := s.orch.Audit(r.Context(), "admin", task.ProjectID)
+		res, err := s.orch.Audit(r.Context(), authSubject, task.ProjectID)
 		if err != nil {
 			runErr = err
 		} else {
 			task.Result = fmt.Sprintf("Scanned %d files; %d findings recorded.", res.FilesScanned, len(res.Findings))
 		}
 	case "pipeline":
-		run, approval, err := s.orch.RunPipeline(r.Context(), "admin", task.ProjectID)
+		run, approval, err := s.orch.RunPipeline(r.Context(), authSubject, task.ProjectID)
 		if run.ID > 0 {
 			runID := run.ID
 			task.RunID = &runID
@@ -264,7 +264,7 @@ func (s *Server) handleRunTask(w http.ResponseWriter, r *http.Request) {
 			task.Result = fmt.Sprintf("Pipeline run #%d completed.", run.ID)
 		}
 	case "delete_request":
-		approval, err := s.orch.RequestDelete(r.Context(), "admin", task.ProjectID)
+		approval, err := s.orch.RequestDelete(r.Context(), authSubject, task.ProjectID)
 		if err != nil {
 			runErr = err
 		} else {
@@ -282,11 +282,11 @@ func (s *Server) handleRunTask(w http.ResponseWriter, r *http.Request) {
 	if runErr != nil {
 		task.Status = "failed"
 		task.Error = runErr.Error()
-		_, _ = s.store.AppendAudit(r.Context(), "admin", "task.failed", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "error": runErr.Error()})
+		_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.failed", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "error": runErr.Error()})
 		logbuf.Warnf("tasks", "task #%d failed: %v", task.ID, runErr)
 	} else {
 		task.Status = "completed"
-		_, _ = s.store.AppendAudit(r.Context(), "admin", "task.completed", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "run_id": task.RunID, "approval_id": task.ApprovalID})
+		_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.completed", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "run_id": task.RunID, "approval_id": task.ApprovalID})
 		logbuf.Infof("tasks", "task #%d completed: %s", task.ID, task.Result)
 	}
 	updated, err := s.store.UpdateTask(r.Context(), task)
@@ -321,7 +321,7 @@ func (s *Server) handleCancelTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid := updated.ProjectID
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "task.cancel", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.cancel", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID})
 	writeJSON(w, http.StatusOK, map[string]any{"task": updated})
 }
 
@@ -352,7 +352,7 @@ func (s *Server) handleArchiveTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid := updated.ProjectID
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "task.archive", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.archive", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID})
 	writeJSON(w, http.StatusOK, map[string]any{"task": updated})
 }
 
@@ -383,7 +383,7 @@ func (s *Server) handleRestoreTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid := updated.ProjectID
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "task.restore", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID, "status": updated.Status})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.restore", &pid, fmt.Sprintf("task#%d", updated.ID), map[string]any{"task_id": updated.ID, "status": updated.Status})
 	writeJSON(w, http.StatusOK, map[string]any{"task": updated})
 }
 
@@ -407,7 +407,7 @@ func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid := task.ProjectID
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "task.delete", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "title": task.Title})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "task.delete", &pid, fmt.Sprintf("task#%d", task.ID), map[string]any{"task_id": task.ID, "title": task.Title})
 	logbuf.Infof("tasks", "deleted task #%d", task.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

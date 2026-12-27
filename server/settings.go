@@ -118,7 +118,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		changes["default_project_template"] = t
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "settings.update", nil, "settings", changes)
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "settings.update", nil, "settings", changes)
 	logbuf.Infof("settings", "updated settings: %v", changes)
 	resp, err := s.buildSettings(r)
 	if err != nil {
@@ -167,7 +167,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "store password failed")
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "auth.password_change", nil, "admin", map[string]any{})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "auth.password_change", nil, authSubject, map[string]any{})
 	logbuf.Infof("auth", "admin password changed")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

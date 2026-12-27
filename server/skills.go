@@ -62,7 +62,7 @@ func (s *Server) handleCreateSkill(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "create skill failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "skill.create", nil, "skill:"+skill.Key, map[string]any{"key": skill.Key})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "skill.create", nil, "skill:"+skill.Key, map[string]any{"key": skill.Key})
 	logbuf.Infof("skills", "created custom skill %s", skill.Key)
 	writeJSON(w, http.StatusCreated, map[string]any{"skill": skill})
 }
@@ -118,7 +118,7 @@ func (s *Server) handleUpdateSkill(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "update skill failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "skill.update", nil, "skill:"+key, map[string]any{"key": key, "enabled": updated.Enabled})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "skill.update", nil, "skill:"+key, map[string]any{"key": key, "enabled": updated.Enabled})
 	writeJSON(w, http.StatusOK, map[string]any{"skill": updated})
 }
 
@@ -137,7 +137,7 @@ func (s *Server) handleDeleteSkill(w http.ResponseWriter, r *http.Request) {
 		mapError(w, err)
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "skill.delete", nil, "skill:"+key, map[string]any{"key": key})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "skill.delete", nil, "skill:"+key, map[string]any{"key": key})
 	logbuf.Infof("skills", "deleted custom skill %s", key)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

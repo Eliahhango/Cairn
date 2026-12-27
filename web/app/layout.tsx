@@ -21,7 +21,7 @@ const geistMono = localFont({
 
 export const metadata: Metadata = {
   title: "Cairn — Build, audit, verify",
-  description: "Self-hosted development workspace: project generation, static auditing, approvals, and verified publishing.",
+  description: "Development workspace: project generation, static auditing, approvals, and verified publishing.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

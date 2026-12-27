@@ -127,7 +127,7 @@ func (s *Server) handleCreateMCPServer(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "create MCP server failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "mcp.create", nil, "mcp:"+server.Name, map[string]any{"id": server.ID, "transport": server.Transport})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "mcp.create", nil, "mcp:"+server.Name, map[string]any{"id": server.ID, "transport": server.Transport})
 	logbuf.Infof("mcp", "created MCP server %s (%s)", server.Name, server.Transport)
 	writeJSON(w, http.StatusCreated, map[string]any{"server": server})
 }
@@ -169,7 +169,7 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "update MCP server failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "mcp.update", nil, "mcp:"+updated.Name, map[string]any{"id": updated.ID, "enabled": updated.Enabled})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "mcp.update", nil, "mcp:"+updated.Name, map[string]any{"id": updated.ID, "enabled": updated.Enabled})
 	writeJSON(w, http.StatusOK, map[string]any{"server": updated})
 }
 
@@ -188,7 +188,7 @@ func (s *Server) handleDeleteMCPServer(w http.ResponseWriter, r *http.Request) {
 		mapError(w, err)
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "mcp.delete", nil, "mcp:"+server.Name, map[string]any{"id": id})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "mcp.delete", nil, "mcp:"+server.Name, map[string]any{"id": id})
 	logbuf.Infof("mcp", "deleted MCP server %s", server.Name)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -225,7 +225,7 @@ func (s *Server) handleRefreshMCPServer(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusInternalServerError, "save MCP refresh failed")
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "mcp.refresh", nil, "mcp:"+server.Name, map[string]any{
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "mcp.refresh", nil, "mcp:"+server.Name, map[string]any{
 		"id": id, "ok": lastErr == "", "tool_count": len(tools), "error": lastErr,
 	})
 	if lastErr != "" {

@@ -77,7 +77,7 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "create agent failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "agent.create", nil, "agent:"+agent.Key, map[string]any{"key": agent.Key})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "agent.create", nil, "agent:"+agent.Key, map[string]any{"key": agent.Key})
 	logbuf.Infof("agents", "created custom agent %s", agent.Key)
 	writeJSON(w, http.StatusCreated, map[string]any{"agent": agent})
 }
@@ -143,7 +143,7 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "update agent failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "agent.update", nil, "agent:"+key, map[string]any{"key": key, "enabled": updated.Enabled, "max_tokens": updated.MaxTokens})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "agent.update", nil, "agent:"+key, map[string]any{"key": key, "enabled": updated.Enabled, "max_tokens": updated.MaxTokens})
 	writeJSON(w, http.StatusOK, map[string]any{"agent": updated})
 }
 
@@ -162,7 +162,7 @@ func (s *Server) handleDeleteAgent(w http.ResponseWriter, r *http.Request) {
 		mapError(w, err)
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "agent.delete", nil, "agent:"+key, map[string]any{"key": key})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "agent.delete", nil, "agent:"+key, map[string]any{"key": key})
 	logbuf.Infof("agents", "deleted custom agent %s", key)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -282,7 +282,7 @@ func (s *Server) handleRunAgent(w http.ResponseWriter, r *http.Request) {
 	if callErr != nil {
 		auditAction = "agent.run_failed"
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", auditAction, projectIDPtr, "agent:"+agent.Key, map[string]any{
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, auditAction, projectIDPtr, "agent:"+agent.Key, map[string]any{
 		"agent_key": agent.Key, "run_id": stored.ID, "skill_key": skillKey, "status": stored.Status,
 		"tokens": stored.TotalTokens, "error": stored.Error,
 	})

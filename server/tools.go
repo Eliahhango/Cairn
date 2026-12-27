@@ -129,7 +129,7 @@ func (s *Server) handleCreateCustomTool(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "create tool failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "tool.create", nil, "tool:"+tool.Key, map[string]any{"key": tool.Key, "method": tool.Method, "url": tool.URL})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "tool.create", nil, "tool:"+tool.Key, map[string]any{"key": tool.Key, "method": tool.Method, "url": tool.URL})
 	logbuf.Infof("tools", "created custom HTTP tool %s (%s)", tool.Key, tool.Method)
 	writeJSON(w, http.StatusCreated, map[string]any{"tool": tool})
 }
@@ -163,7 +163,7 @@ func (s *Server) handleUpdateCustomTool(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "update tool failed: "+err.Error())
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "tool.update", nil, "tool:"+key, map[string]any{"key": key, "enabled": updated.Enabled})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "tool.update", nil, "tool:"+key, map[string]any{"key": key, "enabled": updated.Enabled})
 	writeJSON(w, http.StatusOK, map[string]any{"tool": updated})
 }
 
@@ -177,7 +177,7 @@ func (s *Server) handleDeleteCustomTool(w http.ResponseWriter, r *http.Request) 
 		mapError(w, err)
 		return
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "tool.delete", nil, "tool:"+key, map[string]any{"key": key})
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "tool.delete", nil, "tool:"+key, map[string]any{"key": key})
 	logbuf.Infof("tools", "deleted custom tool %s", key)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -283,7 +283,7 @@ func (s *Server) handleTestCustomTool(w http.ResponseWriter, r *http.Request) {
 	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(httpReq)
 	duration := time.Since(start)
 	if err != nil {
-		_, _ = s.store.AppendAudit(r.Context(), "admin", "tool.test", nil, "tool:"+tool.Key, map[string]any{"key": tool.Key, "ok": false, "error": err.Error()})
+		_, _ = s.store.AppendAudit(r.Context(), authSubject, "tool.test", nil, "tool:"+tool.Key, map[string]any{"key": tool.Key, "ok": false, "error": err.Error()})
 		logbuf.Warnf("tools", "test tool %s failed: %v", tool.Key, err)
 		writeErr(w, http.StatusBadGateway, "tool request failed: "+err.Error())
 		return
@@ -303,7 +303,7 @@ func (s *Server) handleTestCustomTool(w http.ResponseWriter, r *http.Request) {
 		body = body[:64*1024]
 		truncated = true
 	}
-	_, _ = s.store.AppendAudit(r.Context(), "admin", "tool.test", nil, "tool:"+tool.Key, map[string]any{
+	_, _ = s.store.AppendAudit(r.Context(), authSubject, "tool.test", nil, "tool:"+tool.Key, map[string]any{
 		"key": tool.Key, "method": tool.Method, "url": finalURL, "status": resp.StatusCode, "ok": true,
 	})
 	logbuf.Infof("tools", "test tool %s -> HTTP %d", tool.Key, resp.StatusCode)

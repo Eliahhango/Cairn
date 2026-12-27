@@ -278,7 +278,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	p, err := s.orch.CreateProject(r.Context(), "admin", req.Slug, req.Name, req.Description, req.Template)
+	p, err := s.orch.CreateProject(r.Context(), authSubject, req.Slug, req.Name, req.Description, req.Template)
 	if err != nil {
 		if errors.Is(err, db.ErrSlugTaken) {
 			writeErr(w, http.StatusConflict, err.Error())
@@ -333,7 +333,7 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	files, err := s.orch.Generate(r.Context(), "admin", id)
+	files, err := s.orch.Generate(r.Context(), authSubject, id)
 	if err != nil {
 		mapError(w, err)
 		return
@@ -348,7 +348,7 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	res, err := s.orch.Audit(r.Context(), "admin", id)
+	res, err := s.orch.Audit(r.Context(), authSubject, id)
 	if err != nil {
 		mapError(w, err)
 		return
@@ -362,7 +362,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	run, approval, err := s.orch.RunPipeline(r.Context(), "admin", id)
+	run, approval, err := s.orch.RunPipeline(r.Context(), authSubject, id)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "not found")
@@ -380,7 +380,7 @@ func (s *Server) handleDeleteRequest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	a, err := s.orch.RequestDelete(r.Context(), "admin", id)
+	a, err := s.orch.RequestDelete(r.Context(), authSubject, id)
 	if err != nil {
 		mapError(w, err)
 		return
@@ -484,7 +484,7 @@ func (s *Server) handleDecideApproval(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	a, err := s.orch.DecideApproval(r.Context(), "admin", id, req.Approve, req.Note)
+	a, err := s.orch.DecideApproval(r.Context(), authSubject, id, req.Approve, req.Note)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "approval not found")

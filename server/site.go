@@ -41,7 +41,7 @@ func (s *Server) handleSaveSite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	brief, err := s.orch.SaveSiteBrief(r.Context(), "admin", id, req.Brief)
+	brief, err := s.orch.SaveSiteBrief(r.Context(), authSubject, id, req.Brief)
 	if err != nil {
 		mapError(w, err)
 		return
@@ -65,7 +65,7 @@ func (s *Server) handleGenerateSite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	brief, _, err := s.orch.GenerateSite(r.Context(), "admin", id, req.Brief)
+	brief, _, err := s.orch.GenerateSite(r.Context(), authSubject, id, req.Brief)
 	if err != nil {
 		mapError(w, err)
 		return
@@ -135,7 +135,7 @@ func (s *Server) handlePutSiteFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "path must be a root-level .html, .css or .js website file")
 		return
 	}
-	if err := s.orch.WriteSiteFile(r.Context(), "admin", id, rel, []byte(req.Content)); err != nil {
+	if err := s.orch.WriteSiteFile(r.Context(), authSubject, id, rel, []byte(req.Content)); err != nil {
 		mapError(w, err)
 		return
 	}
@@ -150,7 +150,7 @@ func (s *Server) handleSitePublishRequest(w http.ResponseWriter, r *http.Request
 		mapError(w, err)
 		return
 	}
-	run, approval, err := s.orch.RequestSitePublish(r.Context(), "admin", id)
+	run, approval, err := s.orch.RequestSitePublish(r.Context(), authSubject, id)
 	if err != nil {
 		mapError(w, err)
 		return
