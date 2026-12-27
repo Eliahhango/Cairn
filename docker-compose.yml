@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cairn
+      POSTGRES_PASSWORD: cairn_local_only
+      POSTGRES_DB: cairn
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cairn -d cairn"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cairn:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CAIRN_PG_DSN: postgres://cairn:cairn_local_only@postgres:5432/cairn?sslmode=disable
+      CAIRN_LISTEN_ADDR: 0.0.0.0:8790
+      CAIRN_BASE_DIR: /data
+    ports:
+      - "8790:8790"
+    volumes:
+      - cairn-data:/data
+
+volumes:
+  pgdata:
+  cairn-data:

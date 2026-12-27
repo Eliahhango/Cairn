@@ -1,0 +1,98 @@
+# Cairn
+
+Self-hosted, evidence-first full-stack project generator, static auditor, and approval-gated publisher. Built with the same core stack as the Klen reference: **Go 1.26 + PostgreSQL (pgx/v5) + embedded Next.js 16 static UI**.
+
+## What is real in this build
+
+- **Real project generation** — three templates (`landing`, `webapp`, `fullstack`) write actual files into a confined workspace directory.
+- **Real static audit** — scans actual files and records findings with `path:line` and excerpt evidence; rescanning replaces stale findings. No hardcoded/seeded findings.
+- **Bounded pipeline** — `generate → audit → approval gate → publish`; persisted run rows, step budget, error capture; no auto-publish.
+- **Human approval gates** — publish and delete require a pending approval decided through the API/UI; decisions are persisted and audited.
+- **Verified local artifact publish** — copies files into `deployments/<slug>-v<version>`, verifies destination SHA-256 hashes and non-empty `index.html`, and marks `verified` only after checks pass. This is a local artifact deployment, not a cloud deploy claim.
+- **Hash-chained audit log** — append-only records serialized with a PostgreSQL advisory lock; `prev_hash`/`hash` chain verifiable.
+- **Optional LLM provider boundary** — OpenAI-compatible `/chat/completions` client with process call/token budgets and a usage ledger. Unconfigured calls return explicit errors; core workflows work without it and no agent activity is simulated.
+- **Security basics** — bcrypt admin password, HS256 JWT (Bearer/HttpOnly cookie only), workspace path/symlink confinement, strict JSON decoding and body caps, no shell/subprocess execution in workflows.
+
+## Quick start
+
+Requirements: Go 1.26+, PostgreSQL 16+ reachable via DSN.
+
+```bash
+cd "/home/eliah/Desktop/cairn"
+export CAIRN_PG_DSN='postgres://USER@/cairn?host=/path/to/pg-run&port=55432&sslmode=disable'
+export CAIRN_BASE_DIR="$PWD"
+export CAIRN_LISTEN_ADDR='127.0.0.1:8790'
+go run ./cmd/cairn
+```
+
+Or build/run the binary:
+
+```bash
+go build -o cairn ./cmd/cairn
+./cairn
+```
+
+Open `http://127.0.0.1:8790`, set the admin password (first run), create a project, then generate/audit/run pipeline. The `webui/dist` directory contains the embedded Next.js static export (already built and embedded in the binary).
+
+### Configuration
+
+JSON file at `CAIRN_CONFIG` or `<base_dir>/config.json`; env overrides:
+
+| Env | Description | Default |
+|---|---|---|
+| `CAIRN_LISTEN_ADDR` | HTTP listen address | `127.0.0.1:8790` |
+| `CAIRN_PG_DSN` | PostgreSQL DSN (required) | none |
+| `CAIRN_BASE_DIR` | Base dir for config/keys/workspaces | current dir |
+| `CAIRN_WORKSPACE_ROOT` | Project/deployment workspace root | `<base_dir>/workspaces` |
+| `CAIRN_JWT_KEY_PATH` | JWT signing key path (0600) | `<base_dir>/jwt.key` |
+| `CAIRN_MAX_STEPS` | Max pipeline steps per run | `20` |
+| `CAIRN_LLM_BASE_URL` / `CAIRN_LLM_MODEL` / `CAIRN_LLM_API_KEY` | Optional provider | unconfigured |
+| `CAIRN_MAX_CALLS_PER_RUN` / `CAIRN_MAX_TOKENS_PER_RUN` | Process provider budget | `4` / `8000` |
+
+## Tests
+
+Unit tests (no database):
+
+```bash
+go test ./config ./security ./scaffold ./audit ./provider -count=1
+```
+
+PostgreSQL-backed API tests against a disposable database:
+
+```bash
+export CAIRN_TEST_DSN='postgres://USER@/cairn_test?host=/path/to/pg-run&port=55432&sslmode=disable'
+go test ./... -count=1
+```
+
+Never point `CAIRN_TEST_DSN` at a live database; the suite truncates Cairn tables.
+
+## Frontend build
+
+`web/` is a Next.js 16 (React 19) static export. Build output is copied to `webui/dist` and embedded by Go:
+
+```bash
+cd web
+npm install
+NEXT_EXPORT=1 next build --webpack
+rm -rf ../webui/dist && cp -R out ../webui/dist
+cd .. && go build -o cairn ./cmd/cairn
+```
+
+## HTTP API (all except health/auth require Bearer token or cookie)
+
+- `GET /api/health`
+- `GET /api/auth/status`, `POST /api/auth/init`, `POST /api/auth/login`, `POST /api/auth/logout`
+- `GET|POST /api/projects`
+- `GET /api/projects/{id}`, `POST /api/projects/{id}/generate`, `POST /api/projects/{id}/audit`, `POST /api/projects/{id}/run`, `POST /api/projects/{id}/delete-request`
+- `GET /api/projects/{id}/findings|artifacts|runs|files`
+- `GET /api/approvals`, `POST /api/approvals/{id}/decide` (`{"approve":true|false,"note":"..."}`)
+- `GET /api/audit-log?limit=200`
+- `GET /api/provider/status`, `POST /api/provider/test`
+
+## Docs and honesty
+
+- Existing-system audit: `docs/01-existing-system-audit.md`
+- Architecture/agents/skills/UI reference: `docs/02-architecture-agents-skills-ui.md`
+- Blueprint/PRD/roadmap: `docs/03-blueprint-prd-roadmap.md`
+- Source evidence index: `docs/04-source-evidence.md`
+- Progress and verification output: `PROGRESS.md`
