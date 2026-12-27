@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/Eliahhango/Cairn/config"
 	"github.com/Eliahhango/Cairn/db"
+	"github.com/Eliahhango/Cairn/logbuf"
 	"github.com/Eliahhango/Cairn/orchestrator"
 	"github.com/Eliahhango/Cairn/provider"
 	"github.com/Eliahhango/Cairn/webui"
@@ -69,7 +69,55 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("POST /api/approvals/{id}/decide", s.handleDecideApproval)
 
 	api.HandleFunc("GET /api/audit-log", s.handleAuditLog)
+
+	api.HandleFunc("GET /api/tasks", s.handleListTasks)
+	api.HandleFunc("POST /api/tasks", s.handleCreateTask)
+	api.HandleFunc("GET /api/tasks/{id}", s.handleGetTask)
+	api.HandleFunc("PATCH /api/tasks/{id}", s.handleUpdateTask)
+	api.HandleFunc("POST /api/tasks/{id}/run", s.handleRunTask)
+	api.HandleFunc("POST /api/tasks/{id}/cancel", s.handleCancelTask)
+	api.HandleFunc("POST /api/tasks/{id}/archive", s.handleArchiveTask)
+	api.HandleFunc("POST /api/tasks/{id}/restore", s.handleRestoreTask)
+	api.HandleFunc("DELETE /api/tasks/{id}", s.handleDeleteTask)
+
+	api.HandleFunc("GET /api/agents", s.handleListAgents)
+	api.HandleFunc("POST /api/agents", s.handleCreateAgent)
+	api.HandleFunc("GET /api/agents/{key}", s.handleGetAgent)
+	api.HandleFunc("PUT /api/agents/{key}", s.handleUpdateAgent)
+	api.HandleFunc("DELETE /api/agents/{key}", s.handleDeleteAgent)
+	api.HandleFunc("POST /api/agents/{key}/run", s.handleRunAgent)
+	api.HandleFunc("GET /api/agents/{key}/runs", s.handleListAgentRuns)
+	api.HandleFunc("GET /api/agent-runs", s.handleListAllAgentRuns)
+
+	api.HandleFunc("GET /api/skills", s.handleListSkills)
+	api.HandleFunc("POST /api/skills", s.handleCreateSkill)
+	api.HandleFunc("GET /api/skills/{key}", s.handleGetSkill)
+	api.HandleFunc("PUT /api/skills/{key}", s.handleUpdateSkill)
+	api.HandleFunc("DELETE /api/skills/{key}", s.handleDeleteSkill)
+
+	api.HandleFunc("GET /api/mcp", s.handleListMCPServers)
+	api.HandleFunc("POST /api/mcp", s.handleCreateMCPServer)
+	api.HandleFunc("PUT /api/mcp/{id}", s.handleUpdateMCPServer)
+	api.HandleFunc("DELETE /api/mcp/{id}", s.handleDeleteMCPServer)
+	api.HandleFunc("POST /api/mcp/{id}/refresh", s.handleRefreshMCPServer)
+	api.HandleFunc("GET /api/mcp/{id}/tools", s.handleMCPTools)
+
+	api.HandleFunc("GET /api/tools", s.handleListTools)
+	api.HandleFunc("POST /api/tools/custom", s.handleCreateCustomTool)
+	api.HandleFunc("PUT /api/tools/custom/{key}", s.handleUpdateCustomTool)
+	api.HandleFunc("DELETE /api/tools/custom/{key}", s.handleDeleteCustomTool)
+	api.HandleFunc("POST /api/tools/custom/{key}/test", s.handleTestCustomTool)
+
+	api.HandleFunc("GET /api/logs", s.handleListLogs)
+	api.HandleFunc("GET /api/logs/history", s.handleLogsHistory)
+	api.HandleFunc("GET /api/logs/stream", s.handleLogsStream)
+
+	api.HandleFunc("GET /api/settings", s.handleGetSettings)
+	api.HandleFunc("PUT /api/settings", s.handlePutSettings)
+	api.HandleFunc("POST /api/settings/password", s.handleChangePassword)
+
 	api.HandleFunc("GET /api/provider/status", s.handleProviderStatus)
+	api.HandleFunc("GET /api/provider/usage", s.handleProviderUsage)
 	api.HandleFunc("POST /api/provider/test", s.handleProviderTest)
 
 	root := http.NewServeMux()
@@ -77,18 +125,58 @@ func (s *Server) routes() http.Handler {
 	root.Handle("/", webui.Handler())
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("panic handling %s %s: %v", r.Method, r.URL.Path, rec)
-				writeErr(w, http.StatusInternalServerError, "internal server error")
+				logbuf.Errorf("server", "panic handling %s %s: %v", r.Method, r.URL.Path, rec)
+				writeErr(sw, http.StatusInternalServerError, "internal server error")
 			}
 		}()
 		if strings.HasPrefix(r.URL.Path, "/api/") {
-			w.Header().Set("Cache-Control", "no-store")
+			sw.Header().Set("Cache-Control", "no-store")
 		}
-		root.ServeHTTP(w, r)
+		root.ServeHTTP(sw, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/logs") {
+			level := "info"
+			if sw.status >= 500 {
+				level = "error"
+			} else if sw.status >= 400 {
+				level = "warn"
+			}
+			logbuf.Logf(level, "api", "%s %s -> %d (%s)", r.Method, r.URL.Path, sw.status, time.Since(start).Round(time.Millisecond))
+		}
 	})
 }
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if !w.wrote {
+		w.status = code
+		w.wrote = true
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(p []byte) (int, error) {
+	if !w.wrote {
+		w.wrote = true
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

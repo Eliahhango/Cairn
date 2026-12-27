@@ -42,3 +42,17 @@
 
 ## Explicit non-goals for this increment (not faked)
 - Cloud deployments, autonomous git pushes, multi-tenant RBAC, containerized command sandbox, LLM-driven code synthesis/generation. Provider test endpoint is real when configured; otherwise explicit not-configured error.
+
+
+## Stage 10 — Full sidebar modules (2026-12-27)
+- Added idempotent schema + stores for `tasks`, `agents`, `agent_runs`, `skills`, `mcp_servers`, `custom_tools`, with seeded built-in agents (`code_reviewer`, `release_reviewer`, `docs_writer`) and skills (`static-audit-triage`, `approval-gate-review`).
+- Added real backend packages `mcp` (bounded HTTP/SSE/stdio JSON-RPC initialize + tools/list) and `logbuf` (bounded log ring + writer + SSE subscriptions) with unit tests.
+- Added API routes/handlers for tasks lifecycle, agents CRUD/run/runs, skills CRUD, MCP CRUD/refresh/tools, tools builtin+custom CRUD/test, logs/list/history/stream, settings/password, provider usage; wired persisted `pipeline.max_steps` and `default_project_template` into the orchestrator; request logging emits API events into the log ring.
+- Rebuilt sidebar/navigation to match the requested Klen layout: Operations (Dashboard, Tasks, Projects, Findings, Approvals, Workspace) and System (LLM, Agents, MCP, Skills, Tools, Logs, System settings, Audit log).
+- Added frontend pages for Tasks, LLM, Agents, MCP, Skills, Tools, Logs, System settings; redesigned Dashboard Klen-style with real stats, task/finding/approval/run tables, 7-day provider token chart, system health, and audit activity. `/provider` redirects to `/llm`.
+- Added `server/admin_test.go` covering real task pipeline execution, agent run with skill + project snapshot via fake provider, unconfigured agent 503 + persisted failure, MCP refresh + custom tool test against httptest, settings default template + logs + password change.
+
+## Stage 10 verification (2026-12-27)
+- Frontend build `NEXT_EXPORT=1 next build --webpack`: PASS (21 static routes incl. agents, llm, logs, mcp, settings, skills, tasks, tools, provider).
+- `gofmt -l .`: clean; `go vet ./...`: PASS; `go build -o cairn ./cmd/cairn`: PASS.
+- Full `go test ./... -count=1` against fresh disposable `cairn_test`: PASS (audit, config, logbuf, mcp, provider, scaffold, security, server all ok).

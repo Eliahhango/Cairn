@@ -11,7 +11,13 @@ Self-hosted, evidence-first full-stack project generator, static auditor, and ap
 - **Verified local artifact publish** — copies files into `deployments/<slug>-v<version>`, verifies destination SHA-256 hashes and non-empty `index.html`, and marks `verified` only after checks pass. This is a local artifact deployment, not a cloud deploy claim.
 - **Hash-chained audit log** — append-only records serialized with a PostgreSQL advisory lock; `prev_hash`/`hash` chain verifiable.
 - **Optional LLM provider boundary** — OpenAI-compatible `/chat/completions` client with process call/token budgets and a usage ledger. Unconfigured calls return explicit errors; core workflows work without it and no agent activity is simulated.
-- **Security basics** — bcrypt admin password, HS256 JWT (Bearer/HttpOnly cookie only), workspace path/symlink confinement, strict JSON decoding and body caps, no shell/subprocess execution in workflows.
+- **Security basics** — bcrypt admin password (with verified change-password endpoint), HS256 JWT (Bearer/HttpOnly cookie only), workspace path/symlink confinement, strict JSON decoding and body caps, no shell execution in project workflows.
+- **Tasks** — persisted project work orders that execute real orchestrator actions (`generate`, `audit`, `pipeline`, `delete_request`) with run/approval links, pin/archive/restore/cancel/delete controls, and audit events.
+- **Agents & Skills** — built-in and custom prompt-defined agents plus persisted skill instruction packages; real bounded runs include the selected skill and bounded project file snapshot, record `agent_runs` and provider usage, and return HTTP 503 when the optional provider is unconfigured.
+- **MCP** — persisted HTTP/stdio MCP server configs with a bounded JSON-RPC client (`initialize` + `tools/list`) that refreshes the real advertised tool cache; stdio commands run directly without a shell and time out after 15s.
+- **Tools** — built-in backend capability registry plus persisted custom HTTP tool templates with real bounded test requests and audit events.
+- **Logs** — bounded in-memory log ring fed by real server/API/orchestrator events, exposed via `/api/logs`, `/api/logs/history`, and `/api/logs/stream` (SSE) with a live filterable UI.
+- **System settings** — persisted settings (`pipeline.max_steps`, `default_project_template`) applied by the orchestrator, runtime/security status, and admin password change without exposing hashes.
 
 ## Quick start
 
@@ -70,7 +76,7 @@ Never point `CAIRN_TEST_DSN` at a live database; the suite truncates Cairn table
 
 The Next.js static UI follows the Klen application pattern: a left sidebar with grouped development and system tools, a top header with sidebar trigger, tool search, layout/theme controls, theme mode switcher, and account menu, plus split-screen login/setup pages. Theme mode (light/dark/system), preset (`default`, `brutalist`, `soft-pop`, `tangerine`), layout width, navbar style, and sidebar variant/collapse preferences are applied before hydration and stored in cookies.
 
-Pages are wired only to real backend APIs: Dashboard, Projects (create/generate/audit/run/delete-request), project detail (findings, runs, artifacts, files), Findings, Approvals (publish/delete decisions), Workspace, Provider, and Audit log. There is no simulated agent activity, hardcoded findings, or placeholder deployment status.
+Pages are wired only to real backend APIs: Dashboard (Klen-style compact stats, tasks, findings, usage chart, health, approvals/runs, audit activity), Tasks, Projects (create/generate/audit/run/delete-request), project detail (findings, runs, artifacts, files), Findings, Approvals (publish/delete decisions), Workspace, LLM (provider status, usage ledger, test completion), Agents (CRUD, run with project snapshot/skill, run history), MCP (server CRUD, real tool refresh), Skills (CRUD, enable/disable), Tools (built-in registry, custom HTTP CRUD + real test request), Logs (live SSE with filters), System settings (persisted settings, runtime status, password change), and Audit log (`/provider` redirects to `/llm`). There is no simulated agent activity, hardcoded findings, or placeholder deployment status.
 
 ## Frontend build
 

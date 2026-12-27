@@ -81,6 +81,149 @@ export interface ProjectDetail {
   files: string[];
 }
 
+export interface Task {
+  id: number;
+  project_id: number;
+  title: string;
+  description: string;
+  action: string;
+  status: string;
+  priority: number;
+  pinned: boolean;
+  result: string;
+  error: string;
+  run_id?: number;
+  approval_id?: number;
+  previous_status: string;
+  created_at: string;
+  updated_at: string;
+  started_at?: string;
+  finished_at?: string;
+}
+
+export interface Agent {
+  id: number;
+  key: string;
+  name: string;
+  description: string;
+  system_prompt: string;
+  enabled: boolean;
+  builtin: boolean;
+  max_tokens: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentRun {
+  id: number;
+  agent_key: string;
+  project_id?: number;
+  skill_key: string;
+  input: string;
+  output: string;
+  model: string;
+  total_tokens: number;
+  status: string;
+  error: string;
+  created_at: string;
+}
+
+export interface Skill {
+  id: number;
+  key: string;
+  name: string;
+  description: string;
+  content: string;
+  enabled: boolean;
+  builtin: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MCPServer {
+  id: number;
+  name: string;
+  transport: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  url: string;
+  enabled: boolean;
+  tools: MCPTool[];
+  last_error: string;
+  last_refreshed_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MCPTool {
+  name: string;
+  description?: string;
+  inputSchema?: unknown;
+}
+
+export interface BuiltinTool {
+  key: string;
+  name: string;
+  category: string;
+  description: string;
+  method: string;
+  endpoint: string;
+  route: string;
+}
+
+export interface CustomTool {
+  id: number;
+  key: string;
+  name: string;
+  description: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body_template: string;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ToolTestResult {
+  status: number;
+  content_type: string;
+  duration_ms: number;
+  body: string;
+  truncated: boolean;
+}
+
+export interface LogLine {
+  seq: number;
+  ts: string;
+  level: string;
+  tag: string;
+  text: string;
+}
+
+export interface Settings {
+  pipeline_max_steps: number;
+  default_project_template: string;
+  templates: string[];
+  workspace_root: string;
+  listen_addr: string;
+  max_body_bytes: number;
+  llm_configured: boolean;
+  llm_model: string;
+  auth_initialized: boolean;
+}
+
+export interface ProviderUsageRecord {
+  id: number;
+  ts: string;
+  provider: string;
+  model: string;
+  total_tokens: number;
+  ok: boolean;
+  error: string;
+}
+
 export interface ProviderInfo {
   provider: {
     configured: boolean;
@@ -237,7 +380,131 @@ export const api = {
     }),
 
   listAudit: (limit = 200) => request<{ entries: AuditEntry[] }>(`/audit-log?limit=${limit}`),
+
+  listTasks: (params?: { status?: string; project_id?: number; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.project_id) qs.set("project_id", String(params.project_id));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const q = qs.toString();
+    return request<{ tasks: Task[] }>(`/tasks${q ? `?${q}` : ""}`);
+  },
+  createTask: (input: {
+    title: string;
+    description: string;
+    project_id: number;
+    action: string;
+    priority: number;
+  }) => request<{ task: Task }>("/tasks", { method: "POST", body: jsonBody(input) }),
+  updateTask: (id: number, input: { title?: string; description?: string; priority?: number; pinned?: boolean }) =>
+    request<{ task: Task }>(`/tasks/${id}`, { method: "PATCH", body: jsonBody(input) }),
+  runTask: (id: number) => request<{ task: Task }>(`/tasks/${id}/run`, { method: "POST", body: jsonBody({}) }),
+  cancelTask: (id: number) => request<{ task: Task }>(`/tasks/${id}/cancel`, { method: "POST", body: jsonBody({}) }),
+  archiveTask: (id: number) => request<{ task: Task }>(`/tasks/${id}/archive`, { method: "POST", body: jsonBody({}) }),
+  restoreTask: (id: number) => request<{ task: Task }>(`/tasks/${id}/restore`, { method: "POST", body: jsonBody({}) }),
+  deleteTask: (id: number) => request<{ ok: boolean }>(`/tasks/${id}`, { method: "DELETE" }),
+
+  listAgents: () => request<{ agents: Agent[] }>("/agents"),
+  createAgent: (input: {
+    key: string;
+    name: string;
+    description: string;
+    system_prompt: string;
+    max_tokens: number;
+    enabled: boolean;
+  }) => request<{ agent: Agent }>("/agents", { method: "POST", body: jsonBody(input) }),
+  updateAgent: (
+    key: string,
+    input: { name: string; description: string; system_prompt: string; max_tokens: number; enabled: boolean },
+  ) => request<{ agent: Agent }>(`/agents/${encodeURIComponent(key)}`, { method: "PUT", body: jsonBody(input) }),
+  deleteAgent: (key: string) =>
+    request<{ ok: boolean }>(`/agents/${encodeURIComponent(key)}`, { method: "DELETE" }),
+  runAgent: (key: string, input: { project_id?: number; skill_key?: string; input?: string }) =>
+    request<{ run: AgentRun }>(`/agents/${encodeURIComponent(key)}/run`, { method: "POST", body: jsonBody(input) }),
+  listAgentRuns: (key: string) =>
+    request<{ runs: AgentRun[] }>(`/agents/${encodeURIComponent(key)}/runs`),
+  listAllAgentRuns: (limit = 50) => request<{ runs: AgentRun[] }>(`/agent-runs?limit=${limit}`),
+
+  listSkills: () => request<{ skills: Skill[] }>("/skills"),
+  createSkill: (input: { key: string; name: string; description: string; content: string; enabled: boolean }) =>
+    request<{ skill: Skill }>("/skills", { method: "POST", body: jsonBody(input) }),
+  updateSkill: (key: string, input: { name: string; description: string; content: string; enabled: boolean }) =>
+    request<{ skill: Skill }>(`/skills/${encodeURIComponent(key)}`, { method: "PUT", body: jsonBody(input) }),
+  deleteSkill: (key: string) =>
+    request<{ ok: boolean }>(`/skills/${encodeURIComponent(key)}`, { method: "DELETE" }),
+
+  listMCP: () => request<{ servers: MCPServer[] }>("/mcp"),
+  createMCP: (input: {
+    name: string;
+    transport: string;
+    command: string;
+    args: string[];
+    env: Record<string, string>;
+    url: string;
+    enabled: boolean;
+  }) => request<{ server: MCPServer }>("/mcp", { method: "POST", body: jsonBody(input) }),
+  updateMCP: (
+    id: number,
+    input: {
+      name: string;
+      transport: string;
+      command: string;
+      args: string[];
+      env: Record<string, string>;
+      url: string;
+      enabled: boolean;
+    },
+  ) => request<{ server: MCPServer }>(`/mcp/${id}`, { method: "PUT", body: jsonBody(input) }),
+  deleteMCP: (id: number) => request<{ ok: boolean }>(`/mcp/${id}`, { method: "DELETE" }),
+  refreshMCP: (id: number) =>
+    request<{ server: MCPServer; tools: MCPTool[] }>(`/mcp/${id}/refresh`, { method: "POST", body: jsonBody({}) }),
+
+  listTools: () => request<{ builtin: BuiltinTool[]; custom: CustomTool[] }>("/tools"),
+  createCustomTool: (input: {
+    key: string;
+    name: string;
+    description: string;
+    method: string;
+    url: string;
+    headers: Record<string, string>;
+    body_template: string;
+    enabled: boolean;
+  }) => request<{ tool: CustomTool }>("/tools/custom", { method: "POST", body: jsonBody(input) }),
+  updateCustomTool: (
+    key: string,
+    input: {
+      name: string;
+      description: string;
+      method: string;
+      url: string;
+      headers: Record<string, string>;
+      body_template: string;
+      enabled: boolean;
+    },
+  ) => request<{ tool: CustomTool }>(`/tools/custom/${encodeURIComponent(key)}`, { method: "PUT", body: jsonBody(input) }),
+  deleteCustomTool: (key: string) =>
+    request<{ ok: boolean }>(`/tools/custom/${encodeURIComponent(key)}`, { method: "DELETE" }),
+  testCustomTool: (key: string, params: Record<string, unknown>) =>
+    request<{ result: ToolTestResult }>(`/tools/custom/${encodeURIComponent(key)}/test`, {
+      method: "POST",
+      body: jsonBody({ params }),
+    }),
+
+  listLogs: (limit = 500) => request<{ lines: LogLine[]; latest_seq: number }>(`/logs?limit=${limit}`),
+  logsHistory: (before: number, limit = 200) =>
+    request<{ items: LogLine[]; has_more: boolean }>(`/logs/history?before=${before}&limit=${limit}`),
+
+  getSettings: () => request<Settings>("/settings"),
+  updateSettings: (input: { pipeline_max_steps?: number; default_project_template?: string }) =>
+    request<Settings>("/settings", { method: "PUT", body: jsonBody(input) }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ ok: boolean }>("/settings/password", {
+      method: "POST",
+      body: jsonBody({ current_password, new_password }),
+    }),
+
   providerStatus: () => request<ProviderInfo>("/provider/status"),
+  providerUsage: (limit = 100) => request<{ usage: ProviderUsageRecord[] }>(`/provider/usage?limit=${limit}`),
   testProvider: (prompt: string) =>
     request<{ result: ProviderResult }>("/provider/test", { method: "POST", body: jsonBody({ prompt }) }),
 };

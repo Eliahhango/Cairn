@@ -77,7 +77,7 @@ export function SearchDialog() {
         <DialogContent className="top-[20%] translate-y-0 gap-3 p-0 sm:max-w-lg">
           <DialogHeader className="sr-only">
             <DialogTitle>Search Cairn</DialogTitle>
-            <DialogDescription>Navigate between development tools.</DialogDescription>
+            <DialogDescription>Navigate between Cairn pages.</DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2 border-b px-4 py-3">
             <Search className="size-4 text-muted-foreground" />

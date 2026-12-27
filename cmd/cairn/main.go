@@ -12,10 +12,12 @@ import (
 
 	"github.com/Eliahhango/Cairn/config"
 	"github.com/Eliahhango/Cairn/db"
+	"github.com/Eliahhango/Cairn/logbuf"
 	"github.com/Eliahhango/Cairn/server"
 )
 
 func main() {
+	log.SetOutput(logbuf.NewWriter(os.Stderr, logbuf.Default))
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("cairn: config: %v", err)

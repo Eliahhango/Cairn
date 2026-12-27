@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,11 +13,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Eliahhango/Cairn/audit"
 	"github.com/Eliahhango/Cairn/db"
+	"github.com/Eliahhango/Cairn/logbuf"
 	"github.com/Eliahhango/Cairn/scaffold"
 	"github.com/Eliahhango/Cairn/security"
 )
@@ -60,6 +63,15 @@ func supportedTemplate(t string) bool {
 	return false
 }
 
+func (s *Service) resolveMaxSteps(ctx context.Context) int {
+	if raw, ok, err := s.db.GetSetting(ctx, "pipeline.max_steps"); err == nil && ok {
+		if n, perr := strconv.Atoi(strings.TrimSpace(raw)); perr == nil && n >= 1 && n <= 100 {
+			return n
+		}
+	}
+	return s.maxSteps
+}
+
 func (s *Service) projectDir(p db.Project) (string, error) {
 	if err := security.ValidateSlug(p.Slug); err != nil {
 		return "", err
@@ -89,6 +101,9 @@ func (s *Service) CreateProject(ctx context.Context, actor, slug, name, descript
 	}
 	if template == "" {
 		template = "landing"
+		if raw, ok, err := s.db.GetSetting(ctx, "default_project_template"); err == nil && ok && strings.TrimSpace(raw) != "" {
+			template = strings.TrimSpace(raw)
+		}
 	}
 	if !supportedTemplate(template) {
 		return db.Project{}, fmt.Errorf("unknown template %q", template)
@@ -105,6 +120,7 @@ func (s *Service) CreateProject(ctx context.Context, actor, slug, name, descript
 		_ = s.db.DeleteProject(ctx, p.ID)
 		return db.Project{}, fmt.Errorf("create project workspace: %w", err)
 	}
+	logbuf.Infof("project", "created project %s (%s template)", p.Slug, template)
 	s.auditEvent(ctx, actor, "project.create", p.ID, p.Slug, map[string]any{"slug": slug, "template": template})
 	return p, nil
 }
@@ -125,6 +141,7 @@ func (s *Service) Generate(ctx context.Context, actor string, projectID int64) (
 	if err := s.db.UpdateProjectStatus(ctx, p.ID, "generated"); err != nil {
 		return nil, err
 	}
+	logbuf.Infof("project", "generated %d files for %s", len(files), p.Slug)
 	s.auditEvent(ctx, actor, "project.generate", p.ID, p.Slug, map[string]any{"template": p.Template, "files": files})
 	return files, nil
 }
@@ -167,6 +184,7 @@ func (s *Service) Audit(ctx context.Context, actor string, projectID int64) (Aud
 	if p.Status != "published" {
 		_ = s.db.UpdateProjectStatus(ctx, p.ID, "audited")
 	}
+	logbuf.Infof("audit", "scanned %d files for %s: %d findings", filesScanned, p.Slug, len(rows))
 	s.auditEvent(ctx, actor, "project.audit", p.ID, p.Slug, map[string]any{
 		"files_scanned": filesScanned,
 		"findings":      len(rows),
@@ -204,7 +222,7 @@ func (s *Service) RunPipeline(ctx context.Context, actor string, projectID int64
 	if _, err := s.db.GetProject(ctx, projectID); err != nil {
 		return db.Run{}, nil, err
 	}
-	run, err := s.db.CreateRun(ctx, projectID, s.maxSteps)
+	run, err := s.db.CreateRun(ctx, projectID, s.resolveMaxSteps(ctx))
 	if err != nil {
 		return db.Run{}, nil, err
 	}
@@ -505,6 +523,7 @@ func (s *Service) publishProject(ctx context.Context, actor string, p db.Project
 	if err := s.db.UpdateProjectStatus(ctx, p.ID, "published"); err != nil {
 		return artifact, err
 	}
+	logbuf.Infof("publish", "verified artifact %s (%d files, %d bytes)", relDep, len(entries), totalSize)
 	s.auditEvent(ctx, actor, "artifact.publish", p.ID, relDep, map[string]any{
 		"artifact_id": artifact.ID, "run_id": run.ID, "version": version,
 		"sha256": aggHash, "file_count": len(entries), "size_bytes": totalSize, "verified": verified,
@@ -552,4 +571,85 @@ func (s *Service) ListFiles(ctx context.Context, projectID int64) ([]string, err
 	})
 	sort.Strings(out)
 	return out, nil
+}
+
+// ProjectSnapshot reads bounded real file contents from a project workspace for
+// optional LLM agent context. Symlinks and binary files are skipped.
+func (s *Service) ProjectSnapshot(ctx context.Context, projectID int64, maxFiles, maxFileBytes, maxTotalBytes int) (string, error) {
+	p, err := s.db.GetProject(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	dir, err := s.projectDir(p)
+	if err != nil {
+		return "", err
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return "", errors.New("project workspace does not exist; generate the project first")
+	}
+	if maxFiles <= 0 {
+		maxFiles = 30
+	}
+	if maxFileBytes <= 0 {
+		maxFileBytes = 8192
+	}
+	if maxTotalBytes <= 0 {
+		maxTotalBytes = 32768
+	}
+	files := []string{}
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "dist", ".next":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		if rel, rerr := filepath.Rel(dir, path); rerr == nil {
+			files = append(files, filepath.ToSlash(rel))
+		}
+		if len(files) >= maxFiles*4 {
+			return fs.SkipAll
+		}
+		return nil
+	})
+	sort.Strings(files)
+	var b strings.Builder
+	fmt.Fprintf(&b, "Project: %s (slug: %s, template: %s, status: %s)\n", p.Name, p.Slug, p.Template, p.Status)
+	b.WriteString("Files are real workspace contents, bounded for prompt size.\n\n")
+	used := 0
+	included := 0
+	for _, rel := range files {
+		if included >= maxFiles || used >= maxTotalBytes {
+			break
+		}
+		data, err := security.ReadFileWithin(dir, rel, int64(maxFileBytes))
+		if err != nil || bytes.IndexByte(data, 0) >= 0 {
+			continue
+		}
+		snippet := string(data)
+		remaining := maxTotalBytes - used
+		if len(snippet) > remaining {
+			snippet = snippet[:remaining]
+		}
+		fmt.Fprintf(&b, "### %s\n%s\n\n", rel, snippet)
+		used += len(snippet)
+		included++
+	}
+	if included == 0 {
+		b.WriteString("(No readable files were found in the project workspace.)\n")
+	}
+	return b.String(), nil
 }

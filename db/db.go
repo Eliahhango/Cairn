@@ -41,6 +41,9 @@ func (d *DB) Migrate(ctx context.Context) error {
 	if _, err := d.Pool.Exec(ctx, schemaSQL); err != nil {
 		return fmt.Errorf("migrate schema: %w", err)
 	}
+	if err := d.SeedBuiltins(ctx); err != nil {
+		return err
+	}
 	return nil
 }
 

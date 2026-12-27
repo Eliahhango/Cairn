@@ -95,3 +95,99 @@ CREATE INDEX IF NOT EXISTS idx_runs_project_id ON runs(project_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_project_id ON findings(project_id, severity);
 CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status, id);
 CREATE INDEX IF NOT EXISTS idx_audit_log_project_id ON audit_log(project_id, id DESC);
+
+-- Cairn task queue: persisted work orders that execute real orchestrator actions.
+CREATE TABLE IF NOT EXISTS tasks (
+    id bigserial PRIMARY KEY,
+    project_id bigint NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title text NOT NULL,
+    description text NOT NULL DEFAULT '',
+    action text NOT NULL DEFAULT 'pipeline',
+    status text NOT NULL DEFAULT 'pending',
+    priority int NOT NULL DEFAULT 3,
+    pinned boolean NOT NULL DEFAULT false,
+    result text NOT NULL DEFAULT '',
+    error text NOT NULL DEFAULT '',
+    run_id bigint,
+    approval_id bigint,
+    previous_status text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz,
+    finished_at timestamptz
+);
+
+-- Optional LLM agent roles. Built-in agents are real prompt definitions that
+-- call the configured OpenAI-compatible provider when invoked.
+CREATE TABLE IF NOT EXISTS agents (
+    id bigserial PRIMARY KEY,
+    key text NOT NULL UNIQUE,
+    name text NOT NULL,
+    description text NOT NULL DEFAULT '',
+    system_prompt text NOT NULL,
+    enabled boolean NOT NULL DEFAULT true,
+    builtin boolean NOT NULL DEFAULT false,
+    max_tokens int NOT NULL DEFAULT 512,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id bigserial PRIMARY KEY,
+    agent_key text NOT NULL,
+    project_id bigint REFERENCES projects(id) ON DELETE SET NULL,
+    skill_key text NOT NULL DEFAULT '',
+    input text NOT NULL DEFAULT '',
+    output text NOT NULL DEFAULT '',
+    model text NOT NULL DEFAULT '',
+    total_tokens int NOT NULL DEFAULT 0,
+    status text NOT NULL DEFAULT 'completed',
+    error text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS skills (
+    id bigserial PRIMARY KEY,
+    key text NOT NULL UNIQUE,
+    name text NOT NULL,
+    description text NOT NULL DEFAULT '',
+    content text NOT NULL DEFAULT '',
+    enabled boolean NOT NULL DEFAULT true,
+    builtin boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id bigserial PRIMARY KEY,
+    name text NOT NULL UNIQUE,
+    transport text NOT NULL,
+    command text NOT NULL DEFAULT '',
+    args jsonb NOT NULL DEFAULT '[]'::jsonb,
+    env jsonb NOT NULL DEFAULT '{}'::jsonb,
+    url text NOT NULL DEFAULT '',
+    enabled boolean NOT NULL DEFAULT true,
+    tools jsonb NOT NULL DEFAULT '[]'::jsonb,
+    last_error text NOT NULL DEFAULT '',
+    last_refreshed_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS custom_tools (
+    id bigserial PRIMARY KEY,
+    key text NOT NULL UNIQUE,
+    name text NOT NULL,
+    description text NOT NULL DEFAULT '',
+    method text NOT NULL DEFAULT 'GET',
+    url text NOT NULL,
+    headers jsonb NOT NULL DEFAULT '{}'::jsonb,
+    body_template text NOT NULL DEFAULT '',
+    enabled boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, pinned DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_agent ON agent_runs(agent_key, id DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_project ON agent_runs(project_id, id DESC);
