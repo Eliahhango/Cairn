@@ -1,8 +1,18 @@
 /** @type {import('next').NextConfig} */
+const isExport = process.env.NEXT_EXPORT === "1";
+
 const nextConfig = {
-  output: process.env.NEXT_EXPORT === "1" ? "export" : undefined,
+  output: isExport ? "export" : undefined,
   images: { unoptimized: true },
-  trailingSlash: false,
+  trailingSlash: true,
+  ...(isExport
+    ? {}
+    : {
+        async rewrites() {
+          const backend = process.env.CAIRN_API ?? "http://localhost:8790";
+          return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
+        },
+      }),
 };
 
 export default nextConfig;

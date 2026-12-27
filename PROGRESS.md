@@ -15,6 +15,13 @@
 - [x] Stage 7 — Real full-stack scaffold generation (landing/webapp/fullstack), real static audit with evidence, verified local artifact publish.
 - [x] Stage 8 — Integration tests, embedded Next.js UI, live smoke test, README/Dockerfile/compose, docs.
 
+## Stage 9 — Klen-pattern UI redesign (2026-12-27)
+- Replaced the initial generic dark-blue single-page UI with a Klen-style Next.js UI: Tailwind CSS v4 tokens and presets (`default`, `brutalist`, `soft-pop`, `tangerine`), Geist/Geist Mono local fonts, shadcn/radix component primitives, `PreferencesProvider` + `ThemeBootScript`.
+- Added authenticated app shell with left sidebar (`SidebarProvider`, grouped `NavMain` with pending-approvals badge, `NavUser`), header (`SidebarTrigger`, tool search dialog, health indicator, layout controls, theme switcher, account menu), and split-screen `/login` and `/setup` pages using Cairn-branded SVG assets.
+- Added real API-backed pages: Dashboard, Projects + project detail (generate, audit, pipeline, deletion request, findings/runs/artifacts/files tabs), Findings, Approvals (review dialog with approve/reject and note), Workspace, Provider, Audit log.
+- Updated embedded static handler to resolve directory routes via `index.html` for `trailingSlash: true`, preserve SPA fallback for unknown non-asset paths, and keep strict security headers/CSP.
+- Verification: static export built (`NEXT_EXPORT=1 next build --webpack`), copied to `webui/dist`; `gofmt -l .` clean; `go vet ./...` PASS; `go build -o cairn ./cmd/cairn` PASS; `CAIRN_TEST_DSN` full `go test ./... -count=1` PASS; live disposable smoke verified all UI routes/assets return 200 and the real create → pipeline → approval → verified publish flow plus provider 503 when unconfigured.
+
 ## Verified checks (2026-12-27)
 - `gofmt -l ...` — no output (formatted).
 - `go vet ./...` — PASS (`vet-ok`).

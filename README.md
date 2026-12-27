@@ -66,6 +66,12 @@ go test ./... -count=1
 
 Never point `CAIRN_TEST_DSN` at a live database; the suite truncates Cairn tables.
 
+## Embedded UI
+
+The Next.js static UI follows the Klen application pattern: a left sidebar with grouped development and system tools, a top header with sidebar trigger, tool search, layout/theme controls, theme mode switcher, and account menu, plus split-screen login/setup pages. Theme mode (light/dark/system), preset (`default`, `brutalist`, `soft-pop`, `tangerine`), layout width, navbar style, and sidebar variant/collapse preferences are applied before hydration and stored in cookies.
+
+Pages are wired only to real backend APIs: Dashboard, Projects (create/generate/audit/run/delete-request), project detail (findings, runs, artifacts, files), Findings, Approvals (publish/delete decisions), Workspace, Provider, and Audit log. There is no simulated agent activity, hardcoded findings, or placeholder deployment status.
+
 ## Frontend build
 
 `web/` is a Next.js 16 (React 19) static export. Build output is copied to `webui/dist` and embedded by Go:
